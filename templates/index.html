@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Temu Balik Dokumen: Nazief &amp; Adriani Stemmer &amp; Vector Space Model</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
+
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <div class="masthead-title">
+        <h1>Sistem Temu Balik Dokumen</h1>
+        <p class="masthead-sub">
+          Algoritma Nazief &amp; Adriani Stemmer (Berbasis Kamus) dan Vector Space Model (Cosine Similarity)
+        </p>
+      </div>
+      <div class="masthead-actions">
+        <button
+          type="button"
+          id="btnThemeToggle"
+          class="btn btn-quiet"
+          aria-pressed="false"
+        >
+          Tema: Terang
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container workspace">
+    <!-- Corpus Directory Strip -->
+    <section class="corpus-bar" aria-label="Pengaturan direktori dokumen">
+      <div class="corpus-field">
+        <div class="folder-switcher-row">
+          <span class="field-label">Pilih Folder Uji (per folder)</span>
+          <div id="folderSwitcher" class="folder-switcher" role="group" aria-label="Daftar folder uji"></div>
+        </div>
+        <label for="folderInput" class="field-label">Atau masukkan path direktori dokumen (.pdf, .doc, .docx, .txt)</label>
+        <div class="control-row">
+          <input
+            type="text"
+            id="folderInput"
+            class="text-input"
+            value="{{ default_folder }}"
+            placeholder="Contoh: c:\Users\...\documents\1"
+          />
+          <button type="button" id="btnLoadFolder" class="btn btn-primary">Muat Direktori</button>
+          <button type="button" id="btnIndexFolder" class="btn btn-secondary">Indeks Folder</button>
+          <button type="button" id="btnUploadTrigger" class="btn btn-quiet">Unggah File</button>
+          <input
+            type="file"
+            id="fileUploadInput"
+            accept=".pdf,.doc,.docx,.txt"
+            multiple
+            class="sr-only"
+            aria-label="Pilih file dokumen untuk diunggah"
+          />
+        </div>
+      </div>
+
+      <dl class="corpus-facts" aria-label="Ringkasan koleksi aktif">
+        <div class="fact-item">
+          <dt>Dokumen</dt>
+          <dd id="statTotalFiles">0</dd>
+        </div>
+        <div class="fact-item">
+          <dt>Status Indeks</dt>
+          <dd id="statIndexStatus">0/0</dd>
+        </div>
+        <div class="fact-item fact-active">
+          <dt>Sedang Dibuka</dt>
+          <dd id="statActiveDoc">Belum dipilih</dd>
+        </div>
+      </dl>
+    </section>
+
+    <!-- Primary Workbench Navigation -->
+    <nav class="tab-nav" aria-label="Tahapan temu balik dokumen">
+      <div class="tab-list" role="tablist">
+        <button
+          type="button"
+          class="tab-trigger active"
+          role="tab"
+          id="tab-btn-files"
+          aria-selected="true"
+          aria-controls="tab-files"
+          data-tab="tab-files"
+        >
+          <span class="tab-index">01</span> Direktori &amp; Baca Dokumen
+        </button>
+        <button
+          type="button"
+          class="tab-trigger"
+          role="tab"
+          id="tab-btn-preprocessing"
+          aria-selected="false"
+          aria-controls="tab-preprocessing"
+          data-tab="tab-preprocessing"
+          tabindex="-1"
+        >
+          <span class="tab-index">02</span> Preprocessing &amp; Kata Dasar
+        </button>
+        <button
+          type="button"
+          class="tab-trigger"
+          role="tab"
+          id="tab-btn-stemming"
+          aria-selected="false"
+          aria-controls="tab-stemming"
+          data-tab="tab-stemming"
+          tabindex="-1"
+        >
+          <span class="tab-index">03</span> Hasil Stemming (Nazief &amp; Adriani)
+        </button>
+        <button
+          type="button"
+          class="tab-trigger"
+          role="tab"
+          id="tab-btn-vsm"
+          aria-selected="false"
+          aria-controls="tab-vsm"
+          data-tab="tab-vsm"
+          tabindex="-1"
+        >
+          <span class="tab-index">04</span> Temu Balik Dokumen (VSM)
+        </button>
+      </div>
+    </nav>
+
+    <!-- Live status banner -->
+    <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- TAB 1: DIREKTORI & BACA DOKUMEN -->
+    <section
+      id="tab-files"
+      class="tab-panel active"
+      role="tabpanel"
+      aria-labelledby="tab-btn-files"
+    >
+      <div class="split-workbench">
+        <div class="pane-index">
+          <div class="section-head">
+            <h2>Daftar File dalam Direktori</h2>
+            <span class="meta-count" id="fileCountLabel">0 file</span>
+          </div>
+          <div class="file-filter-row">
+            <label for="filterFileInput" class="sr-only">Cari nama file dalam folder</label>
+            <input
+              type="text"
+              id="filterFileInput"
+              class="text-input input-full"
+              placeholder="Cari nama file dalam folder ini..."
+            />
+          </div>
+          <div class="table-scroll max-h-520">
+            <table class="ledger-table">
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Nama File</th>
+                  <th scope="col">Format</th>
+                  <th scope="col" class="num">Ukuran</th>
+                  <th scope="col" class="num">Kata</th>
+                  <th scope="col">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="fileListBody">
+                <tr>
+                  <td colspan="6" class="state-cell">Memuat daftar file dari direktori...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <article class="pane-reader" aria-label="Pembaca isi dokumen">
+          <div class="section-head">
+            <h2>Isi Satu Dokumen</h2>
+            <span class="format-tag hidden" id="viewerFormatTag"></span>
+          </div>
+
+          <div id="singleDocLoading" class="state-box hidden">
+            Sedang membaca isi dokumen dan menjalankan preprocessing...
+          </div>
+
+          <div id="singleDocError" class="state-box state-error hidden" role="alert"></div>
+
+          <div id="singleDocEmpty" class="state-box">
+            Belum ada dokumen yang dibuka. Pilih salah satu file pada daftar di sebelah kiri untuk membaca isinya.
+          </div>
+
+          <div id="singleDocView" class="hidden">
+            <div class="reader-header">
+              <h3 id="viewerFilename" class="reader-title"></h3>
+              <button type="button" id="btnGoPreprocess" class="btn btn-secondary btn-sm">
+                Buka Hasil Preprocessing
+              </button>
+            </div>
+            <dl class="reader-meta">
+              <div><dt>Lokasi</dt><dd><code id="viewerPath"></code></dd></div>
+              <div><dt>Karakter</dt><dd id="viewerChars">0</dd></div>
+              <div><dt>Kata</dt><dd id="viewerWords">0</dd></div>
+              <div><dt>Kata Dasar Unik</dt><dd id="viewerUniqueRoots">0</dd></div>
+            </dl>
+            <div class="reader-body" id="viewerContent"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 2: PREPROCESSING & KATA DASAR -->
+    <section
+      id="tab-preprocessing"
+      class="tab-panel"
+      role="tabpanel"
+      aria-labelledby="tab-btn-preprocessing"
+      hidden
+    >
+      <div class="toolbar-strip">
+        <div class="toolbar-field">
+          <label for="prepDocSelect" class="field-label">Pilih dokumen untuk diinspeksi</label>
+          <select id="prepDocSelect" class="select-input"></select>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" id="btnRunPrepDoc" class="btn btn-primary">Proses Dokumen</button>
+          <button type="button" id="btnShowAllRoots" class="btn btn-secondary" aria-expanded="false">
+            Ringkasan Semua Dokumen
+          </button>
+        </div>
+      </div>
+
+      <!-- Ringkasan Kata Dasar Semua Dokumen -->
+      <div id="allRootsSection" class="ledger-block hidden">
+        <div class="section-head">
+          <h2>Ringkasan Kata Dasar pada Setiap Dokumen</h2>
+          <button type="button" id="btnCloseAllRoots" class="btn btn-quiet btn-sm">Tutup Ringkasan</button>
+        </div>
+        <div class="table-scroll">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Nama File</th>
+                <th scope="col" class="num">Token</th>
+                <th scope="col" class="num">Lolos Filter</th>
+                <th scope="col" class="num">Total Kata Dasar</th>
+                <th scope="col" class="num">Kata Dasar Unik</th>
+                <th scope="col">Kata Dasar Teratas (TF)</th>
+              </tr>
+            </thead>
+            <tbody id="allRootsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <dl class="metric-strip" aria-label="Statistik tahapan preprocessing">
+        <div class="metric-item"><dt>Token Awal</dt><dd id="mTokens">0</dd></div>
+        <div class="metric-item"><dt>Stopword Dibuang</dt><dd id="mStopwords">0</dd></div>
+        <div class="metric-item"><dt>Lolos Filtering</dt><dd id="mFiltered">0</dd></div>
+        <div class="metric-item"><dt>Total Kata Dasar</dt><dd id="mStemmed">0</dd></div>
+        <div class="metric-item metric-emphasis"><dt>Kata Dasar Unik</dt><dd id="mUniqueRoots">0</dd></div>
+      </dl>
+
+      <div class="pipeline-flow">
+        <section class="stage-section">
+          <h3>Tahap 1: Case Folding (Huruf Kecil dan Hapus Tanda Baca)</h3>
+          <div class="mono-block" id="outCaseFold">Pilih dokumen terlebih dahulu untuk melihat hasil case folding.</div>
+        </section>
+
+        <section class="stage-section">
+          <h3>Tahap 2: Tokenizing (Pemecahan Kata)</h3>
+          <div class="token-list" id="outTokens"></div>
+        </section>
+
+        <section class="stage-section">
+          <h3>Tahap 3: Filtering / Stopword Removal</h3>
+          <div class="filter-columns">
+            <div>
+              <h4 class="sub-label">Token Lolos Filtering</h4>
+              <div class="token-list token-kept" id="outFiltered"></div>
+            </div>
+            <div>
+              <h4 class="sub-label">Stopword yang Dihapus</h4>
+              <div class="token-list token-dropped" id="outRemoved"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="stage-section">
+          <h3>Tahap 4: Stemming (Algoritma Nazief &amp; Adriani Stemmer)</h3>
+          <div class="token-list token-root" id="outStemmed"></div>
+        </section>
+      </div>
+
+      <section class="ledger-block">
+        <div class="section-head">
+          <h2>Daftar Kata Dasar dan Jumlah Kemunculan (TF)</h2>
+          <div class="inline-search">
+            <label for="filterRootInput" class="sr-only">Filter kata dasar</label>
+            <input
+              type="text"
+              id="filterRootInput"
+              class="text-input input-compact"
+              placeholder="Saring kata dasar..."
+            />
+          </div>
+        </div>
+        <div class="table-scroll max-h-420">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th scope="col" class="num" style="width:64px;">No</th>
+                <th scope="col">Kata Dasar (Root Term)</th>
+                <th scope="col" class="num" style="width:120px;">Jumlah (TF)</th>
+                <th scope="col">Proporsi Frekuensi</th>
+              </tr>
+            </thead>
+            <tbody id="rootWordsBody">
+              <tr><td colspan="4" class="state-cell">Pilih dokumen untuk menampilkan daftar kata dasar.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB 3: DETAIL HASIL STEMMING -->
+    <section
+      id="tab-stemming"
+      class="tab-panel"
+      role="tabpanel"
+      aria-labelledby="tab-btn-stemming"
+      hidden
+    >
+      <section class="tester-strip">
+        <h2>Uji Langsung Algoritma Nazief &amp; Adriani Stemmer</h2>
+        <p class="section-desc">
+          Urutan langkah berbasis kamus (29.932 kata dasar): Cek Kamus, Hapus Partikel (-lah, -kah, -tah, -pun), Hapus Kata Ganti Milik (-ku, -mu, -nya), Hapus Akhiran (-i, -kan, -an), dan Hapus Awalan (di-, ke-, se-, me-, pe-, be-, te-) beserta peluluhan.
+        </p>
+        <form id="stemTestForm" class="control-row">
+          <label for="stemTestInput" class="sr-only">Masukkan kata atau kalimat untuk diuji</label>
+          <input
+            type="text"
+            id="stemTestInput"
+            class="text-input"
+            placeholder="Ketik kata berimbuhan, misalnya: memperkecil membela dikatakan pembelajaran perhitungan"
+          />
+          <button type="submit" id="btnTestStem" class="btn btn-primary">Uji Stemming</button>
+        </form>
+        <div id="stemTestOutput" class="stem-test-grid hidden" aria-live="polite"></div>
+      </section>
+
+      <section class="ledger-block">
+        <div class="section-head">
+          <h2>Tabel Hasil Stemming Dokumen: <span id="stemDocTitle">Belum dipilih</span></h2>
+          <div class="filter-controls">
+            <label class="check-label">
+              <input type="checkbox" id="chkOnlyChanged" />
+              <span>Hanya kata yang berubah</span>
+            </label>
+            <label for="filterStemInput" class="sr-only">Cari kata pada tabel stemming</label>
+            <input
+              type="text"
+              id="filterStemInput"
+              class="text-input input-compact"
+              placeholder="Cari kata asal atau dasar..."
+            />
+          </div>
+        </div>
+        <div class="table-scroll max-h-520">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th scope="col" class="num" style="width:56px;">No</th>
+                <th scope="col">Kata Asal</th>
+                <th scope="col">Kata Dasar (Stem)</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="num">Frekuensi</th>
+                <th scope="col">Jejak Langkah Nazief &amp; Adriani</th>
+              </tr>
+            </thead>
+            <tbody id="stemTableBody">
+              <tr><td colspan="6" class="state-cell">Pilih dokumen terlebih dahulu untuk melihat tabel stemming.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB 4: TEMU BALIK DOKUMEN (VSM) -->
+    <section
+      id="tab-vsm"
+      class="tab-panel"
+      role="tabpanel"
+      aria-labelledby="tab-btn-vsm"
+      hidden
+    >
+      <section class="query-workbench">
+        <h2>Pencarian dan Perhitungan Kemiripan Vector Space Model (VSM)</h2>
+        <p class="formula-line">
+          Rumus Cosine Similarity:
+          <code>CosSim(d_j, q) = sum(w_ij * w_iq) / (sqrt(sum(w_ij^2)) * sqrt(sum(w_iq^2)))</code>
+        </p>
+
+        <form id="vsmSearchForm" class="query-form">
+          <div class="query-input-wrap">
+            <label for="queryInput" class="field-label">Query pencarian berbahasa Indonesia</label>
+            <input
+              type="text"
+              id="queryInput"
+              class="text-input"
+              placeholder="Contoh: algoritma stemming temu balik dokumen"
+            />
+          </div>
+          <div class="query-mode-wrap">
+            <label for="weightingSelect" class="field-label">Skema pembobotan</label>
+            <select id="weightingSelect" class="select-input">
+              <option value="tf" selected>Bobot TF (VSM Standar Slide)</option>
+              <option value="tfidf">Bobot TF-IDF (Pembanding)</option>
+            </select>
+          </div>
+          <div class="query-submit-wrap">
+            <button type="submit" id="btnSearchVSM" class="btn btn-primary">Hitung Kemiripan</button>
+          </div>
+        </form>
+
+        <div class="example-queries" aria-label="Contoh query cepat">
+          <span class="sub-label">Contoh cepat:</span>
+          <button type="button" class="example-btn" data-q="pembelajaran daring pandemi covid">pembelajaran daring pandemi covid</button>
+          <button type="button" class="example-btn" data-q="pengaruh motivasi disiplin kerja kinerja karyawan">motivasi disiplin kerja kinerja karyawan</button>
+          <button type="button" class="example-btn" data-q="kurikulum merdeka belajar sekolah dasar">kurikulum merdeka belajar sekolah dasar</button>
+          <button type="button" class="example-btn" data-q="literasi keuangan pengelolaan umkm">literasi keuangan pengelolaan umkm</button>
+        </div>
+      </section>
+
+      <div id="vsmLoadingState" class="state-box hidden">
+        Menghitung vektor term dan nilai Cosine Similarity terhadap seluruh dokumen...
+      </div>
+
+      <div id="vsmErrorState" class="state-box state-error hidden" role="alert"></div>
+
+      <div id="vsmEmptyState" class="state-box">
+        Masukkan query di atas lalu tekan "Hitung Kemiripan" untuk melihat peringkat relevansi dokumen, rincian rumus Cosine Similarity, dan matriks bobot term.
+      </div>
+
+      <div id="vsmResultsContainer" class="hidden">
+        <section class="ledger-block">
+          <div class="section-head">
+            <h2>Hasil Preprocessing Query</h2>
+            <span class="meta-count" id="vsmSummaryBadge"></span>
+          </div>
+          <div class="query-summary-grid">
+            <div>
+              <h3 class="sub-label">Query Asli</h3>
+              <div class="mono-block" id="qOrig"></div>
+            </div>
+            <div>
+              <h3 class="sub-label">Token Setelah Filtering</h3>
+              <div class="token-list" id="qFiltered"></div>
+            </div>
+            <div>
+              <h3 class="sub-label">Kata Dasar Query (Nazief &amp; Adriani)</h3>
+              <div class="token-list token-root" id="qStemmed"></div>
+            </div>
+            <div class="norm-callout">
+              <h3 class="sub-label">Panjang Vektor |q|</h3>
+              <div class="norm-value" id="qNorm">0.0000</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="ledger-block">
+          <div class="section-head">
+            <h2>Peringkat Kemiripan Dokumen</h2>
+            <div class="filter-controls">
+              <span class="meta-count" id="rankingCountNote"></span>
+              <button type="button" id="btnToggleAllRankings" class="btn btn-quiet btn-sm hidden">
+                Tampilkan Semua Dokumen
+              </button>
+            </div>
+          </div>
+          <ol id="rankingList" class="ranking-ledger"></ol>
+        </section>
+
+        <section class="ledger-block">
+          <div class="section-head">
+            <h2>Rincian Perhitungan Matematis Cosine Similarity</h2>
+            <span class="meta-count" id="calcTableNote"></span>
+          </div>
+          <div class="table-scroll max-h-520">
+            <table class="ledger-table">
+              <thead>
+                <tr>
+                  <th scope="col">Rank</th>
+                  <th scope="col">ID</th>
+                  <th scope="col">Nama File</th>
+                  <th scope="col" class="num">Dot (d . q)</th>
+                  <th scope="col" class="num">|d_j|</th>
+                  <th scope="col" class="num">|q|</th>
+                  <th scope="col" class="num">|d_j| x |q|</th>
+                  <th scope="col" class="num">CosSim(d_j, q)</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody id="vsmCalcBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="ledger-block">
+          <div class="section-head">
+            <h2>Matriks Bobot Term terhadap Dokumen dan Query</h2>
+            <div class="filter-controls">
+              <span class="meta-count" id="matrixNote"></span>
+              <label class="check-label">
+                <input type="checkbox" id="chkOnlyQueryTerms" checked />
+                <span>Tampilkan hanya term pada Query</span>
+              </label>
+            </div>
+          </div>
+          <div class="table-scroll max-h-520">
+            <table class="ledger-table matrix-table">
+              <thead id="matrixHead"></thead>
+              <tbody id="matrixBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Tugas Besar Sistem Temu Balik Informasi</span>
+      <span>Algoritma Nazief &amp; Adriani Stemmer &middot; Vector Space Model (Cosine Similarity)</span>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>
